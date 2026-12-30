@@ -1,2 +1,3 @@
-# Keep app model classes for safety
 -keep class com.ankit.mission90.model.** { *; }
+-keep class com.ankit.mission90.viewmodel.** { *; }
+-keep class com.ankit.mission90.widget.** { *; }

@@ -204,6 +204,16 @@ fun SettingsBackupDialog(
                 fontSize = 12.sp
             )
 
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { com.ankit.mission90.launcher.openDefaultLauncherSettings(context) },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text("Set / Change Default Launcher", color = AccentGreen, fontWeight = FontWeight.Bold)
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+
             val store = remember { com.ankit.mission90.data.LocalStorage(context) }
             var apiKey by remember { mutableStateOf(store.youtubeKey) }
             OutlinedTextField(

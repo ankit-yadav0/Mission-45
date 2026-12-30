@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ankit.mission90.ui.theme.AccentGreen
@@ -58,6 +59,9 @@ fun PillBadge(text: String, accent: Color) {
         color = accent,
         fontSize = 11.sp,
         fontWeight = FontWeight.Bold,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .background(accent.copy(alpha = 0.16f), RoundedCornerShape(50))
             .padding(horizontal = 9.dp, vertical = 3.dp)
@@ -136,8 +140,12 @@ fun CardHeader(title: String, badgeText: String, badgeColor: Color) {
             text = title,
             color = TextPrimary,
             fontSize = 14.sp,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
         )
+        Spacer(modifier = Modifier.width(8.dp))
         PillBadge(text = badgeText, accent = badgeColor)
     }
 }

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -182,33 +183,38 @@ fun Mission90Root(
                     titleContentColor = TextPrimary
                 ),
                 navigationIcon = {
-                    androidx.compose.material3.TextButton(onClick = { showHome = true }) {
-                        Text("← Home", color = AccentGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    IconButton(onClick = { showHome = true }) {
+                        Icon(
+                            imageVector = androidx.compose.material.icons.Icons.Default.Home,
+                            contentDescription = "Home",
+                            tint = AccentGreen
+                        )
                     }
                 },
                 title = {
                     Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Mission 90+", fontSize = 16.sp, fontWeight = FontWeight.Black, color = TextPrimary)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "45 DAYS",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = AccentGreen,
-                                modifier = Modifier
-                                    .background(AccentGreen.copy(alpha = 0.16f), RoundedCornerShape(50))
-                                    .padding(horizontal = 7.dp, vertical = 2.dp)
-                            )
-                        }
-                        Text("31 Dec → 15 Feb • 16 Feb Boards", fontSize = 11.sp, color = TextMuted)
+                        Text(
+                            text = "Mission 90+",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Black,
+                            color = TextPrimary,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Text(
+                            text = "31 Dec → 15 Feb",
+                            fontSize = 11.sp,
+                            color = TextMuted,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 },
                 actions = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(end = 6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.padding(end = 4.dp)
                     ) {
                         OutlinedButton(
                             onClick = {
@@ -222,11 +228,11 @@ fun Mission90Root(
                             ),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                         ) {
-                            Text("SOS Reset", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("SOS", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
                         }
 
                         IconButton(onClick = { showSettings = true }) {
-                            Icon(Icons.Default.Settings, contentDescription = "Backup", tint = TextPrimary)
+                            Icon(Icons.Default.Settings, contentDescription = "Settings", tint = TextPrimary)
                         }
                     }
                 }

@@ -255,14 +255,29 @@ fun GroundTimerCard(vm: MissionViewModel) {
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            OutlinedButton(onClick = { secs = (secs - 10).coerceAtLeast(10) }, shape = RoundedCornerShape(8.dp)) { Text("−10s") }
-            OutlinedButton(onClick = { secs += 10 }, shape = RoundedCornerShape(8.dp)) { Text("+10s") }
+            OutlinedButton(
+                onClick = { secs = (secs - 10).coerceAtLeast(10) },
+                shape = RoundedCornerShape(8.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+            ) { Text("−10s", maxLines = 1, softWrap = false, fontSize = 12.sp) }
+            OutlinedButton(
+                onClick = { secs += 10 },
+                shape = RoundedCornerShape(8.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+            ) { Text("+10s", maxLines = 1, softWrap = false, fontSize = 12.sp) }
             Button(
                 onClick = { vm.startGround(secs) },
                 modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(8.dp)
-            ) { Text("Start") }
-            TextButton(onClick = { vm.stopGround() }) { Text("Stop") }
+                shape = RoundedCornerShape(8.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = androidx.compose.ui.graphics.Color(0xFF052E16)),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+            ) { Text("Start", maxLines = 1, softWrap = false, fontWeight = FontWeight.Bold, fontSize = 13.sp) }
+            OutlinedButton(
+                onClick = { vm.stopGround() },
+                shape = RoundedCornerShape(8.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentRed),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+            ) { Text("Stop", maxLines = 1, softWrap = false, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
         }
     }
 }
