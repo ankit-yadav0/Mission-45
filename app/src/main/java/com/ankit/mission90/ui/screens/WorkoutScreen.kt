@@ -82,9 +82,7 @@ fun WorkoutScreen(
         contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Split selector + Native 3D Form Studio
-        item { com.ankit.mission90.ui.components.GroundTimerCard(vm) }
-        item { com.ankit.mission90.ui.components.ProgressCard(vm) }
+        // 1. Split selector + Native 3D Form Studio
         item {
             SectionCard {
                 CardHeader(
@@ -209,7 +207,10 @@ fun WorkoutScreen(
             }
         }
 
-        // Pull-Up Unlock Tracker
+        // 3. Ground Mode Audio Timer (Plank / Dead Hang / Rest)
+        item { com.ankit.mission90.ui.components.GroundTimerCard(vm) }
+
+        // 4. Pull-Up Unlock Tracker
         item {
             SectionCard {
                 CardHeader(
@@ -257,7 +258,10 @@ fun WorkoutScreen(
             }
         }
 
-        // Desi Muscle-Gain Fuel Checklist
+        // 5. Weekly Strength & Weight Progress
+        item { com.ankit.mission90.ui.components.ProgressCard(vm) }
+
+        // 6. Desi Muscle-Gain Fuel Checklist
         item {
             SectionCard {
                 CardHeader(

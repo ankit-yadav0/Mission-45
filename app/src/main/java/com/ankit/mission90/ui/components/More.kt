@@ -3,6 +3,7 @@ package com.ankit.mission90.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -70,27 +71,57 @@ fun FlashcardsCard() {
     val cards = DECKS.getValue(deck)
     val card = cards[i % cards.size]
     SectionCard {
-        CardHeader("Flashcards", "${i % cards.size + 1}/${cards.size}", AccentPurple)
+        CardHeader("Formula & Reaction Flashcards", "${i % cards.size + 1}/${cards.size}", AccentPurple)
+        Spacer(Modifier.height(6.dp))
         Chips(DECKS.keys.toList(), deck) { deck = it; i = 0; back = false }
-        Box(Modifier.fillMaxWidth().heightIn(min = 120.dp).background(CardElevated).clickable { back = !back }.padding(14.dp), contentAlignment = Alignment.Center) {
-            Text(if (back) card.second else card.first, color = if (back) AccentGreen else TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(6.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 120.dp)
+                .background(CardElevated, RoundedCornerShape(10.dp))
+                .clickable { back = !back }
+                .padding(14.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                if (back) card.second else card.first,
+                color = if (back) AccentGreen else TextPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
         }
-        Row {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             TextButton(onClick = { i = (i + cards.size - 1) % cards.size; back = false }) { Text("Prev") }
-            TextButton(onClick = { back = !back }) { Text("Flip") }
+            TextButton(onClick = { back = !back }) { Text(if (back) "Question" else "Show Answer") }
             TextButton(onClick = { i = (i + 1) % cards.size; back = false }) { Text("Next") }
         }
     }
 }
 
-private fun topics(p: DayPlan) = listOf("nc" to p.mathsNonCalc, "c" to p.mathsCalc, "phy" to p.physics, "chem" to p.chemistry, "oth" to p.other)
+private val TOPIC_LABELS = mapOf(
+    "nc" to "Maths: Non-Calculus",
+    "c" to "Maths: Calculus",
+    "phy" to "Physics",
+    "chem" to "Chemistry",
+    "oth" to "Practical / Eng / PE / Yoga"
+)
+
+private fun topics(p: DayPlan) = listOf(
+    "nc" to p.mathsNonCalc,
+    "c" to p.mathsCalc,
+    "phy" to p.physics,
+    "chem" to p.chemistry,
+    "oth" to p.other
+)
 
 @Composable
 fun PlanEditCard(state: AppUiState) {
     val prefs = extrasPrefs(LocalContext.current)
     val d = state.selectedDay
     val days = MissionRepository.days
-    val current = topics(days[d - 1])
+    val current = topics(days.getOrElse(d - 1) { days.first() })
     var editing by remember { mutableStateOf(false) }
     fun put(day: Int, k: String, v: String) {
         MissionRepository.overrides["plan_${day}_$k"] = v
@@ -98,15 +129,15 @@ fun PlanEditCard(state: AppUiState) {
     }
     SectionCard {
         CardHeader("Practical Day: Edit / Shift", "Day $d", AccentAmber)
-        Row {
-            TextButton(onClick = { editing = !editing }) { Text(if (editing) "Done" else "Edit") }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(onClick = { editing = !editing }) { Text(if (editing) "Done" else "Edit Topics") }
             if (d < days.size) TextButton(onClick = {
                 val next = topics(days[d]).toMap()
                 current.filter { (k, v) -> "d${d}_$k" !in state.completedTasks && !v.startsWith("→") }.forEach { (k, v) ->
-                    put(d + 1, k, next[k] + " + " + v)
+                    put(d + 1, k, (next[k] ?: "") + " + " + v)
                     put(d, k, "→ Day ${d + 1} par shift")
                 }
-            }) { Text("Bache topics kal par") }
+            }) { Text("Bache kal par") }
             TextButton(onClick = {
                 current.forEach { (k, _) ->
                     MissionRepository.overrides.remove("plan_${d}_$k")
@@ -114,7 +145,18 @@ fun PlanEditCard(state: AppUiState) {
                 }
             }) { Text("Original") }
         }
-        if (editing) current.forEach { (k, v) -> OutlinedTextField(v, { put(d, k, it) }, Modifier.fillMaxWidth()) }
+        if (editing) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                current.forEach { (k, v) ->
+                    OutlinedTextField(
+                        value = v,
+                        onValueChange = { put(d, k, it) },
+                        label = { Text(TOPIC_LABELS[k] ?: k) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -124,31 +166,56 @@ fun ProgressCard(vm: MissionViewModel) {
     val metrics = listOf("Weight kg", "Push-ups", "Pull-ups", "Run min")
     var metric by remember { mutableStateOf(metrics[0]) }
     var input by remember { mutableStateOf("") }
-    var logs by remember { mutableStateOf(prefs.getStringSet("progress", emptySet())!!.toSet()) }
-    val data = logs.map { it.split("|") }.filter { it[0] == metric }.sortedBy { it[1] }.takeLast(8)
-    val max = (data.maxOfOrNull { it[2].toFloat() } ?: 1f).coerceAtLeast(1f)
+    var logs by remember { mutableStateOf((prefs.getStringSet("progress", emptySet()) ?: emptySet()).toSet()) }
+    val data = logs.mapNotNull { entry ->
+        val parts = entry.split("|")
+        val v = parts.getOrNull(2)?.toFloatOrNull()
+        if (parts.size >= 3 && parts[0] == metric && v != null) Triple(parts[1], parts[2], v) else null
+    }.sortedBy { it.first }.takeLast(8)
+    val maxVal = (data.maxOfOrNull { it.third } ?: 1f).coerceAtLeast(1f)
+
     SectionCard {
-        CardHeader("Weekly Progress", metric, AccentBlue)
+        CardHeader("Weekly Strength & Weight", metric, AccentBlue)
+        Spacer(Modifier.height(6.dp))
         Chips(metrics, metric) { metric = it; input = "" }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Bottom) {
-            data.forEach { (_, date, v) ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(v, color = TextPrimary, fontSize = 10.sp)
-                    Box(Modifier.width(22.dp).height((v.toFloat() / max * 80 + 2).dp).background(AccentBlue))
-                    Text(date.takeLast(5), color = TextMuted, fontSize = 9.sp)
+        if (data.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Bottom) {
+                data.forEach { (date, raw, num) ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(raw, color = TextPrimary, fontSize = 10.sp)
+                        Box(
+                            Modifier
+                                .width(22.dp)
+                                .height((num / maxVal * 80f + 2f).dp)
+                                .background(AccentBlue, RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                        )
+                        Text(date.takeLast(5), color = TextMuted, fontSize = 9.sp)
+                    }
                 }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(input, { input = it }, Modifier.weight(1f), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-            TextButton(onClick = {
-                input.toFloatOrNull()?.let { v ->
-                    val key = "$metric|${vm.todayDateKey()}|"
-                    logs = logs.filterNot { it.startsWith(key) }.toSet() + (key + v)
-                    prefs.edit().putStringSet("progress", logs).apply()
-                    input = ""
-                }
-            }) { Text("Save") }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                label = { Text("Enter $metric") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+            )
+            Button(
+                onClick = {
+                    input.toFloatOrNull()?.let { v ->
+                        val key = "$metric|${vm.todayDateKey()}|"
+                        logs = logs.filterNot { it.startsWith(key) }.toSet() + (key + v)
+                        prefs.edit().putStringSet("progress", logs).apply()
+                        input = ""
+                    }
+                },
+                shape = RoundedCornerShape(9.dp)
+            ) { Text("Save") }
         }
     }
 }
@@ -159,18 +226,42 @@ fun GroundTimerCard(vm: MissionViewModel) {
     var secs by remember { mutableIntStateOf(60) }
     val status = vm.groundText
     val view = LocalView.current
-    SideEffect { view.keepScreenOn = status != "Ready" && status != "Done!" }
+    val keepAwake = status != "Ready" && status != "Done!"
+    DisposableEffect(keepAwake) {
+        if (keepAwake) view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
     SectionCard {
-        CardHeader("Ground Mode", "$name ${secs}s", AccentGreen)
+        CardHeader("Ground Mode (Audio Beeps)", "$name ${secs}s", AccentGreen)
+        Spacer(Modifier.height(6.dp))
         Chips(listOf("Plank", "Dead Hang", "Rest"), name) {
             name = it
-            secs = when (it) { "Plank" -> 60; "Dead Hang" -> 30; else -> 90 }
+            secs = when (it) {
+                "Plank" -> 60
+                "Dead Hang" -> 30
+                else -> 90
+            }
         }
-        Text(status, color = TextPrimary, fontSize = 36.sp, fontWeight = FontWeight.Black, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            TextButton(onClick = { secs = (secs - 10).coerceAtLeast(10) }) { Text("−10s") }
-            TextButton(onClick = { secs += 10 }) { Text("+10s") }
-            Button(onClick = { vm.startGround(secs) }) { Text("Start") }
+        Text(
+            status,
+            color = TextPrimary,
+            fontSize = 36.sp,
+            fontWeight = FontWeight.Black,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            textAlign = TextAlign.Center
+        )
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedButton(onClick = { secs = (secs - 10).coerceAtLeast(10) }, shape = RoundedCornerShape(8.dp)) { Text("−10s") }
+            OutlinedButton(onClick = { secs += 10 }, shape = RoundedCornerShape(8.dp)) { Text("+10s") }
+            Button(
+                onClick = { vm.startGround(secs) },
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(8.dp)
+            ) { Text("Start") }
             TextButton(onClick = { vm.stopGround() }) { Text("Stop") }
         }
     }

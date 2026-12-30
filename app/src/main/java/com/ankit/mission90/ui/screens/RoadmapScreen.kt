@@ -62,7 +62,7 @@ fun RoadmapScreen(
     val totalDone = allDays.sumOf { vm.dayTaskDoneCount(it.dayNumber, state) }
     val overallPct = if (totalPossible > 0) (totalDone * 100) / totalPossible else 0
 
-    val filteredDays = remember(phaseFilter) {
+    val filteredDays = remember(phaseFilter, allDays) {
         if (phaseFilter == 0) allDays else allDays.filter { it.phase == phaseFilter }
     }
 

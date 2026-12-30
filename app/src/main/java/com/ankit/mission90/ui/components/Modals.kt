@@ -257,6 +257,7 @@ fun SettingsBackupDialog(
                 OutlinedButton(
                     onClick = {
                         if (vm.importBackupJson(importText.trim())) {
+                            com.ankit.mission90.MainActivity.settingsTick++
                             Toast.makeText(context, "Backup Restore Ho Gaya!", Toast.LENGTH_SHORT).show()
                             onDismiss()
                         } else {
@@ -276,6 +277,7 @@ fun SettingsBackupDialog(
                             Toast.makeText(context, "Pakka reset karne ke liye dobara tap karo", Toast.LENGTH_SHORT).show()
                         } else {
                             vm.resetAllData()
+                            com.ankit.mission90.MainActivity.settingsTick++
                             confirmReset = false
                             Toast.makeText(context, "All Data Reset Done", Toast.LENGTH_SHORT).show()
                             onDismiss()

@@ -91,6 +91,11 @@ fun LauncherHome(state: AppUiState, vm: MissionViewModel, onOpenTab: (AppTab) ->
     var pinned by remember { mutableStateOf(store.getList("pinned")) }
     var hidden by remember { mutableStateOf(store.getList("hidden") ?: emptyList()) }
     var delayed by remember { mutableStateOf(store.getList("delayed") ?: DEFAULT_DELAYED) }
+    LaunchedEffect(MainActivity.settingsTick) {
+        pinned = store.getList("pinned")
+        hidden = store.getList("hidden") ?: emptyList()
+        delayed = store.getList("delayed") ?: DEFAULT_DELAYED
+    }
     val apps by produceState(emptyList<AppItem>(), MainActivity.resumeTick) {
         value = withContext(Dispatchers.IO) { loadApps(context) }
     }
@@ -178,8 +183,24 @@ fun LauncherHome(state: AppUiState, vm: MissionViewModel, onOpenTab: (AppTab) ->
                         }
                     }
                     VoiceBox(::search)
+                    if (state.timerRunning && !state.zenClockVisible) {
+                        val m = state.timerSecondsLeft / 60
+                        val s = state.timerSecondsLeft % 60
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .background(AccentGreen.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+                                .border(1.dp, AccentGreen, RoundedCornerShape(12.dp))
+                                .clickable { vm.openZenClock() }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("⏱ Focus Timer Active: %02d:%02d".format(m, s), color = AccentGreen, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text("Zen View →", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
                     SectionCard {
-                        val p = MissionRepository.days[today - 1]
+                        val p = MissionRepository.days.getOrElse(today - 1) { MissionRepository.days.first() }
                         listOf(
                             Triple("nc", "Maths NC", p.mathsNonCalc), Triple("c", "Calculus", p.mathsCalc), Triple("phy", "Physics", p.physics),
                             Triple("chem", "Chemistry", p.chemistry), Triple("oth", "Other", p.other)

@@ -82,6 +82,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         var homeSignal by mutableIntStateOf(0)
         var resumeTick by mutableIntStateOf(0)
+        var settingsTick by mutableIntStateOf(0)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -128,6 +129,9 @@ fun Mission90Root(
     var lastBackMs by remember { mutableLongStateOf(0L) }
 
     var showHome by remember { mutableStateOf(true) }
+    LaunchedEffect(MainActivity.resumeTick) {
+        vm.syncSelectedDayToCalendarIfNewDay()
+    }
     LaunchedEffect(MainActivity.homeSignal) {
         if (MainActivity.homeSignal > 0) {
             if (showSos) vm.stopSosBreathing()
@@ -177,10 +181,15 @@ fun Mission90Root(
                     containerColor = BgDark,
                     titleContentColor = TextPrimary
                 ),
+                navigationIcon = {
+                    androidx.compose.material3.TextButton(onClick = { showHome = true }) {
+                        Text("← Home", color = AccentGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                },
                 title = {
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Mission 90+", fontSize = 17.sp, fontWeight = FontWeight.Black, color = TextPrimary)
+                            Text("Mission 90+", fontSize = 16.sp, fontWeight = FontWeight.Black, color = TextPrimary)
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = "45 DAYS",
@@ -277,7 +286,7 @@ fun Mission90Root(
         }
     }
 
-    if (state.timerRunning) {
+    if (state.timerRunning && state.zenClockVisible) {
         com.ankit.mission90.ui.components.ZenClock(state = state, vm = vm)
     }
 

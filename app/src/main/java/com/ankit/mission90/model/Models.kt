@@ -105,6 +105,8 @@ data class AppUiState(
     val mistakes: List<MistakeEntry> = emptyList(),
     val timerSecondsLeft: Int = 25 * 60,
     val timerRunning: Boolean = false,
+    val zenClockVisible: Boolean = false,
+    val studyHoursVersion: Int = 0,
     val timerStatus: String = "Ready",
     val restSecondsLeft: Int = 0,
     val restRunning: Boolean = false,

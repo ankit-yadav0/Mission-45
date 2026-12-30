@@ -2,10 +2,15 @@ package com.ankit.mission90.viewmodel
 
 import android.app.Application
 import android.content.Context
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ankit.mission90.data.LocalStorage
@@ -14,9 +19,6 @@ import com.ankit.mission90.model.AppUiState
 import com.ankit.mission90.model.MistakeEntry
 import com.ankit.mission90.model.MockEntry
 import java.util.Calendar
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,34 +30,70 @@ import kotlinx.coroutines.launch
 class MissionViewModel(application: Application) : AndroidViewModel(application) {
 
     private val storage = LocalStorage(application)
+    private val extrasPrefs = application.getSharedPreferences("mission90_extras", Context.MODE_PRIVATE)
     private val _uiState = MutableStateFlow(storage.load())
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
     private var studyTimerJob: Job? = null
     private var restTimerJob: Job? = null
     private var sosTimerJob: Job? = null
+    private var groundJob: Job? = null
 
-    init {
-        application.getSharedPreferences("mission90_extras", Context.MODE_PRIVATE).all.forEach { (k, v) ->
-            if (k.startsWith("plan_") && v is String) MissionRepository.overrides[k] = v
-        }
-    }
+    private var unsavedStudySeconds = 0
+    private var toneGen: ToneGenerator? = null
 
     var groundText by mutableStateOf("Ready")
         private set
-    private var groundJob: Job? = null
+
+    init {
+        loadPlanOverridesFromPrefs()
+        syncSelectedDayToCalendarIfNewDay()
+    }
+
+    private fun loadPlanOverridesFromPrefs() {
+        MissionRepository.overrides.clear()
+        extrasPrefs.all.forEach { (k, v) ->
+            if (k.startsWith("plan_") && v is String) {
+                MissionRepository.overrides[k] = v
+            }
+        }
+    }
+
+    fun syncSelectedDayToCalendarIfNewDay() {
+        val todayStr = todayDateKey()
+        if (storage.lastAutoSyncDate != todayStr) {
+            storage.lastAutoSyncDate = todayStr
+            val targetDay = MissionRepository.todayDayNumber()
+            if (_uiState.value.selectedDay != targetDay) {
+                updateAndSave { it.copy(selectedDay = targetDay) }
+            }
+        }
+    }
 
     fun startGround(seconds: Int) {
         groundJob?.cancel()
         groundJob = viewModelScope.launch {
-            for (i in 3 downTo 1) { groundText = "$i"; beep(200); delay(1000L) }
+            for (i in 3 downTo 1) {
+                groundText = "$i"
+                beep(200)
+                delay(1000L)
+            }
             beep(600)
-            for (s in seconds downTo 1) { groundText = "GO • ${s}s"; if (s <= 3) beep(150); delay(1000L) }
-            groundText = "Done!"; beep(900); vibrate(300L)
+            for (s in seconds downTo 1) {
+                groundText = "GO • ${s}s"
+                if (s <= 3) beep(150)
+                delay(1000L)
+            }
+            groundText = "Done!"
+            beep(900)
+            vibrate(300L)
         }
     }
 
-    fun stopGround() { groundJob?.cancel(); groundText = "Ready" }
+    fun stopGround() {
+        groundJob?.cancel()
+        groundText = "Ready"
+    }
 
     fun vibrate(ms: Long = 20L) {
         try {
@@ -82,11 +120,15 @@ class MissionViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private val tone by lazy {
-        try { android.media.ToneGenerator(android.media.AudioManager.STREAM_ALARM, 100) } catch (_: Exception) { null }
+    private fun beep(ms: Int) {
+        try {
+            if (toneGen == null) {
+                toneGen = ToneGenerator(AudioManager.STREAM_ALARM, 100)
+            }
+            toneGen?.startTone(ToneGenerator.TONE_PROP_BEEP, ms)
+        } catch (_: Exception) {
+        }
     }
-
-    private fun beep(ms: Int) { tone?.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, ms) }
 
     fun selectDay(dayNumber: Int) {
         val safeDay = dayNumber.coerceIn(1, MissionRepository.days.size)
@@ -118,48 +160,100 @@ class MissionViewModel(application: Application) : AndroidViewModel(application)
         return keys.count { state.completedTasks.contains("d${dayNumber}_$it") }
     }
 
-    // Focus Study Timer
+    // Focus Study Timer (Batched disk writes every 30s to prevent lag & flash wear)
+    private fun flushStudySeconds() {
+        if (unsavedStudySeconds <= 0) return
+        val delta = unsavedStudySeconds
+        unsavedStudySeconds = 0
+        val k = "study_" + todayDateKey()
+        extrasPrefs.edit().putInt(k, extrasPrefs.getInt(k, 0) + delta).apply()
+        _uiState.update { it.copy(studyHoursVersion = it.studyHoursVersion + 1) }
+    }
+
     fun setStudyPreset(minutes: Int) {
         studyTimerJob?.cancel()
+        flushStudySeconds()
         _uiState.update {
             it.copy(
                 timerSecondsLeft = minutes * 60,
                 timerRunning = false,
+                zenClockVisible = false,
                 timerStatus = "${minutes}m Preset"
             )
         }
     }
 
     fun startStudyTimer() {
-        if (_uiState.value.timerRunning) return
+        if (_uiState.value.timerRunning) {
+            _uiState.update { it.copy(zenClockVisible = true) }
+            return
+        }
         vibrate(25L)
-        _uiState.update { it.copy(timerRunning = true, timerStatus = "Focusing...") }
+        _uiState.update {
+            it.copy(
+                timerRunning = true,
+                zenClockVisible = true,
+                timerStatus = "Focusing..."
+            )
+        }
         studyTimerJob?.cancel()
         studyTimerJob = viewModelScope.launch {
             while (_uiState.value.timerSecondsLeft > 0) {
                 delay(1000L)
-                val p = getApplication<Application>().getSharedPreferences("mission90_extras", Context.MODE_PRIVATE)
-                val k = "study_" + todayDateKey()
-                p.edit().putInt(k, p.getInt(k, 0) + 1).apply()
+                unsavedStudySeconds++
+                if (unsavedStudySeconds >= 30) {
+                    flushStudySeconds()
+                }
                 _uiState.update { st ->
                     val next = (st.timerSecondsLeft - 1).coerceAtLeast(0)
                     st.copy(timerSecondsLeft = next)
                 }
             }
+            flushStudySeconds()
+            beep(800)
             vibrate(300L)
-            _uiState.update { it.copy(timerRunning = false, timerStatus = "Slot Complete!") }
+            _uiState.update {
+                it.copy(
+                    timerRunning = false,
+                    zenClockVisible = false,
+                    timerStatus = "Slot Complete!"
+                )
+            }
+        }
+    }
+
+    fun minimizeZenClock() {
+        _uiState.update { it.copy(zenClockVisible = false) }
+    }
+
+    fun openZenClock() {
+        if (_uiState.value.timerRunning) {
+            _uiState.update { it.copy(zenClockVisible = true) }
         }
     }
 
     fun pauseStudyTimer() {
         studyTimerJob?.cancel()
-        _uiState.update { it.copy(timerRunning = false, timerStatus = "Paused") }
+        flushStudySeconds()
+        _uiState.update {
+            it.copy(
+                timerRunning = false,
+                zenClockVisible = false,
+                timerStatus = "Paused"
+            )
+        }
     }
 
     fun resetStudyTimer() {
         studyTimerJob?.cancel()
+        flushStudySeconds()
         _uiState.update {
-            it.copy(timerSecondsLeft = 25 * 60, timerRunning = false, timerStatus = "Ready")
+            it.copy(
+                timerSecondsLeft = 25 * 60,
+                timerRunning = false,
+                zenClockVisible = false,
+                timerStatus = "Ready"
+            )
         }
     }
 
@@ -190,7 +284,6 @@ class MissionViewModel(application: Application) : AndroidViewModel(application)
                 updatedSets.remove(key)
             }
 
-            // Auto-tick Today's workout habit if >= 75% sets for selected workout day are done
             val dayPlan = MissionRepository.workoutSplit.getOrNull(workoutDayIdx)
             val updatedHabits = st.completedHabits.toMutableSet()
             if (dayPlan != null) {
@@ -321,12 +414,16 @@ class MissionViewModel(application: Application) : AndroidViewModel(application)
     }
 
     // Backup / Restore / Reset
-    fun exportBackupJson(): String = storage.toJson(_uiState.value)
+    fun exportBackupJson(): String {
+        flushStudySeconds()
+        return storage.toJson(_uiState.value)
+    }
 
     fun importBackupJson(raw: String): Boolean {
         val parsed = storage.fromJson(raw) ?: return false
-        _uiState.value = parsed
-        storage.save(parsed)
+        loadPlanOverridesFromPrefs()
+        _uiState.value = parsed.copy(studyHoursVersion = _uiState.value.studyHoursVersion + 1)
+        storage.save(_uiState.value)
         return true
     }
 
@@ -334,11 +431,15 @@ class MissionViewModel(application: Application) : AndroidViewModel(application)
         studyTimerJob?.cancel()
         restTimerJob?.cancel()
         sosTimerJob?.cancel()
+        unsavedStudySeconds = 0
         storage.clear()
         MissionRepository.overrides.clear()
         stopGround()
-        getApplication<Application>().getSharedPreferences("mission90_extras", Context.MODE_PRIVATE).edit().clear().apply()
-        _uiState.value = AppUiState()
+        extrasPrefs.edit().clear().apply()
+        _uiState.value = AppUiState(
+            selectedDay = MissionRepository.todayDayNumber(),
+            studyHoursVersion = _uiState.value.studyHoursVersion + 1
+        )
     }
 
     private fun updateAndSave(transform: (AppUiState) -> AppUiState) {
@@ -347,5 +448,15 @@ class MissionViewModel(application: Application) : AndroidViewModel(application)
             storage.save(next)
             next
         }
+    }
+
+    override fun onCleared() {
+        flushStudySeconds()
+        try {
+            toneGen?.release()
+        } catch (_: Exception) {
+        }
+        toneGen = null
+        super.onCleared()
     }
 }

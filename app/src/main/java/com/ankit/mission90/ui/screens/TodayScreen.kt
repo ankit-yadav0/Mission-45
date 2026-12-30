@@ -36,8 +36,14 @@ import com.ankit.mission90.data.MissionRepository
 import com.ankit.mission90.model.AppUiState
 import com.ankit.mission90.ui.components.CardHeader
 import com.ankit.mission90.ui.components.CheckableRow
+import com.ankit.mission90.ui.components.FlashcardsCard
+import com.ankit.mission90.ui.components.NightCheckInCard
+import com.ankit.mission90.ui.components.NotesHubCard
 import com.ankit.mission90.ui.components.PillBadge
+import com.ankit.mission90.ui.components.PlanEditCard
+import com.ankit.mission90.ui.components.PyqCard
 import com.ankit.mission90.ui.components.SectionCard
+import com.ankit.mission90.ui.components.StudyHoursCard
 import com.ankit.mission90.ui.theme.AccentAmber
 import com.ankit.mission90.ui.theme.AccentBlue
 import com.ankit.mission90.ui.theme.AccentGreen
@@ -71,13 +77,7 @@ fun TodayScreen(
         contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Day Switcher & Progress
-        item { com.ankit.mission90.ui.components.PyqCard() }
-        item { com.ankit.mission90.ui.components.PlanEditCard(state) }
-        item { com.ankit.mission90.ui.components.FlashcardsCard() }
-        item { com.ankit.mission90.ui.components.StudyHoursCard(state.timerSecondsLeft) }
-        item { com.ankit.mission90.ui.components.NotesHubCard() }
-        item { com.ankit.mission90.ui.components.NightCheckInCard(state, vm) }
+        // 1. Day Switcher & Progress
         item {
             SectionCard {
                 Row(
@@ -145,7 +145,84 @@ fun TodayScreen(
             }
         }
 
-        // 5 Study Targets (Maths Non-Calculus & Calculus Split)
+        // 2. Focus Study Timer
+        item {
+            SectionCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Focus Study Timer", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    PillBadge(
+                        text = state.timerStatus,
+                        accent = if (state.timerRunning) AccentGreen else AccentBlue
+                    )
+                }
+
+                val mins = state.timerSecondsLeft / 60
+                val secs = state.timerSecondsLeft % 60
+                Text(
+                    text = "%02d:%02d".format(mins, secs),
+                    color = AccentBlue,
+                    fontSize = 40.sp,
+                    fontWeight = FontWeight.Black,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp)
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(25 to "25m", 60 to "60m", 90 to "90m", 150 to "2.5h", 180 to "3h").forEach { (m, lbl) ->
+                        OutlinedButton(
+                            onClick = { vm.setStudyPreset(m) },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(vertical = 5.dp, horizontal = 2.dp)
+                        ) {
+                            Text(lbl, fontSize = 11.sp, color = TextPrimary, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = { if (state.timerRunning) vm.openZenClock() else vm.startStudyTimer() },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color(0xFF052E16)),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(if (state.timerRunning) "Zen View" else "Start", fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = { vm.pauseStudyTimer() },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("Pause", color = TextPrimary, fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = { vm.resetStudyTimer() },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentRed),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("Reset", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        // 3. 5 Study Targets (Maths Non-Calculus & Calculus Split)
         item {
             SectionCard {
                 CardHeader(
@@ -177,7 +254,7 @@ fun TodayScreen(
             }
         }
 
-        // Daily Discipline Habits
+        // 4. Daily Discipline Habits
         item {
             SectionCard {
                 CardHeader(
@@ -198,82 +275,12 @@ fun TodayScreen(
             }
         }
 
-        // Focus Study Timer
-        item {
-            SectionCard {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Focus Study Timer", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    PillBadge(
-                        text = state.timerStatus,
-                        accent = if (state.timerRunning) AccentGreen else AccentBlue
-                    )
-                }
-
-                val mins = state.timerSecondsLeft / 60
-                val secs = state.timerSecondsLeft % 60
-                Text(
-                    text = "%02d:%02d".format(mins, secs),
-                    color = AccentBlue,
-                    fontSize = 40.sp,
-                    fontWeight = FontWeight.Black,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp)
-                )
-
-                // Presets
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    listOf(25 to "25m", 60 to "60m", 90 to "90m", 150 to "2.5h", 180 to "3h").forEach { (m, lbl) ->
-                        OutlinedButton(
-                            onClick = { vm.setStudyPreset(m) },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(vertical = 5.dp, horizontal = 2.dp)
-                        ) {
-                            Text(lbl, fontSize = 11.sp, color = TextPrimary, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = { vm.startStudyTimer() },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentGreen, contentColor = Color(0xFF052E16)),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text("Start", fontWeight = FontWeight.Bold)
-                    }
-                    OutlinedButton(
-                        onClick = { vm.pauseStudyTimer() },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text("Pause", color = TextPrimary, fontWeight = FontWeight.Bold)
-                    }
-                    OutlinedButton(
-                        onClick = { vm.resetStudyTimer() },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentRed),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text("Reset", fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
+        // 5. Extra Study Tools
+        item { PyqCard() }
+        item { PlanEditCard(state) }
+        item { FlashcardsCard() }
+        item { StudyHoursCard(state.studyHoursVersion) }
+        item { NotesHubCard() }
+        item { NightCheckInCard(state, vm) }
     }
 }

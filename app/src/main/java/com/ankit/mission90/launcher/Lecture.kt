@@ -3,6 +3,7 @@ package com.ankit.mission90.launcher
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.net.Uri
@@ -41,6 +42,12 @@ import org.json.JSONObject
 
 private data class Video(val id: String, val title: String, val info: String)
 
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 fun openLink(c: Context, url: String) {
     try {
         c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
@@ -58,9 +65,14 @@ private suspend fun searchLectures(q: String, key: String): List<Video> = withCo
         c.readTimeout = 10_000
         try {
             val ok = c.responseCode == 200
-            val body = JSONObject((if (ok) c.inputStream else c.errorStream).bufferedReader().use { it.readText() })
-            if (!ok) error(body.getJSONObject("error").getString("message"))
-            return body.getJSONArray("items")
+            val stream = if (ok) c.inputStream else (c.errorStream ?: c.inputStream)
+            val raw = stream.bufferedReader().use { it.readText() }
+            val body = JSONObject(raw)
+            if (!ok) {
+                val msg = body.optJSONObject("error")?.optString("message") ?: "YouTube API Error (${c.responseCode})"
+                error(msg)
+            }
+            return body.optJSONArray("items") ?: JSONArray()
         } finally {
             c.disconnect()
         }
@@ -68,18 +80,21 @@ private suspend fun searchLectures(q: String, key: String): List<Video> = withCo
     val found = get("search?part=snippet&type=video&maxResults=8&videoEmbeddable=true&q=${Uri.encode(q)}")
     val items = (0 until found.length()).map { found.getJSONObject(it) }
     if (items.isEmpty()) return@withContext emptyList<Video>()
-    val details = get("videos?part=contentDetails&id=" + items.joinToString(",") { it.getJSONObject("id").getString("videoId") })
+    val ids = items.mapNotNull { it.optJSONObject("id")?.optString("videoId")?.takeIf { id -> id.isNotBlank() } }
+    if (ids.isEmpty()) return@withContext emptyList<Video>()
+    val details = get("videos?part=contentDetails&id=" + ids.joinToString(","))
     val length = (0 until details.length()).map { details.getJSONObject(it) }
-        .associate { it.getString("id") to it.getJSONObject("contentDetails").getString("duration") }
+        .associate { it.optString("id") to (it.optJSONObject("contentDetails")?.optString("duration") ?: "") }
     items.mapNotNull {
-        val id = it.getJSONObject("id").getString("videoId")
+        val id = it.optJSONObject("id")?.optString("videoId") ?: return@mapNotNull null
         val d = length[id] ?: return@mapNotNull null
-        val minutes = Regex("(\\d+)M").find(d)?.groupValues?.get(1)?.toInt() ?: 0
+        val minutes = Regex("(\\d+)M").find(d)?.groupValues?.get(1)?.toIntOrNull() ?: 0
         if ('H' !in d && minutes < 4) return@mapNotNull null // Shorts hatao
-        val s = it.getJSONObject("snippet")
+        val s = it.optJSONObject("snippet") ?: return@mapNotNull null
         Video(
-            id, Html.fromHtml(s.getString("title"), Html.FROM_HTML_MODE_LEGACY).toString(),
-            s.getString("channelTitle") + " • " + d.removePrefix("PT").lowercase()
+            id,
+            Html.fromHtml(s.optString("title", "Lecture"), Html.FROM_HTML_MODE_LEGACY).toString(),
+            s.optString("channelTitle", "") + " • " + d.removePrefix("PT").lowercase()
         )
     }
 }
@@ -106,7 +121,7 @@ fun LectureScreen(query: String, key: String, onClose: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onClose) { Text("← Home") }
-            Text(query, fontSize = 15.sp)
+            Text(query, fontSize = 15.sp, color = TextPrimary)
         }
         val error = problem
         val list = videos
@@ -117,7 +132,7 @@ fun LectureScreen(query: String, key: String, onClose: () -> Unit) {
             else LazyColumn {
                 items(list, key = { it.id }) { v ->
                     Column(Modifier.fillMaxWidth().clickable { playing = v }.padding(vertical = 10.dp)) {
-                        Text(v.title, fontSize = 15.sp)
+                        Text(v.title, fontSize = 15.sp, color = TextPrimary)
                         Text(v.info, color = TextMuted, fontSize = 12.sp)
                     }
                 }
@@ -127,69 +142,90 @@ fun LectureScreen(query: String, key: String, onClose: () -> Unit) {
     }
 }
 
-private class FullscreenChrome(private val activity: Activity) : WebChromeClient() {
+private class FullscreenChrome(private val activity: Activity?) : WebChromeClient() {
     var full: View? = null
     private var callback: WebChromeClient.CustomViewCallback? = null
 
     override fun onShowCustomView(view: View, cb: WebChromeClient.CustomViewCallback) {
-        full = view
-        callback = cb
-        (activity.window.decorView as FrameLayout).addView(view, FrameLayout.LayoutParams(-1, -1))
-        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        val act = activity ?: return
+        runCatching {
+            full = view
+            callback = cb
+            (act.window.decorView as? FrameLayout)?.addView(view, FrameLayout.LayoutParams(-1, -1))
+            act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
     }
 
     override fun onHideCustomView() {
         val v = full ?: return
         full = null
-        (activity.window.decorView as FrameLayout).removeView(v)
-        activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        callback?.onCustomViewHidden()
+        runCatching {
+            (activity?.window?.decorView as? FrameLayout)?.removeView(v)
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            callback?.onCustomViewHidden()
+        }
+        callback = null
     }
 }
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun LecturePlayer(videoId: String, title: String, close: () -> Unit) {
-    val activity = LocalContext.current as Activity
+    val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
     val screen = LocalView.current
     var reminder by remember { mutableStateOf(false) }
     var due by remember { mutableStateOf(false) }
-    val chrome = remember { FullscreenChrome(activity) }
-    val web = remember {
-        WebView(activity).apply {
+    val chrome = remember(activity) { FullscreenChrome(activity) }
+    val web = remember(videoId) {
+        WebView(context).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = true
             setBackgroundColor(android.graphics.Color.BLACK)
             webChromeClient = chrome
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = request.isForMainFrame
             }
-            // YouTube ko Referer chahiye, warna Error 153 aata hai
-            val html = "<html><body style='margin:0;background:#000'><iframe width='100%' height='100%' frameborder='0' " +
+            // Explicit 100% height on html & body prevents WebView iframe collapse; Referer avoids Error 153
+            val html = "<!DOCTYPE html>" +
+                "<html style='width:100%;height:100%;margin:0;padding:0;background:#000;overflow:hidden;'>" +
+                "<body style='width:100%;height:100%;margin:0;padding:0;background:#000;overflow:hidden;'>" +
+                "<iframe style='width:100%;height:100%;border:0;display:block;' " +
                 "allow='autoplay; encrypted-media; fullscreen' allowfullscreen referrerpolicy='strict-origin' " +
-                "src='https://www.youtube-nocookie.com/embed/$videoId?rel=0&modestbranding=1&playsinline=1'></iframe></body></html>"
+                "src='https://www.youtube-nocookie.com/embed/$videoId?rel=0&modestbranding=1&playsinline=1'>" +
+                "</iframe></body></html>"
             loadDataWithBaseURL("https://com.ankit.mission90", html, "text/html", "utf-8", null)
         }
     }
-    DisposableEffect(Unit) {
+    DisposableEffect(web) {
         screen.keepScreenOn = true
         onDispose {
             screen.keepScreenOn = false
             chrome.onHideCustomView()
+            web.stopLoading()
             web.destroy()
         }
     }
-    LaunchedEffect(reminder) { if (reminder) { delay(60 * 60_000L); due = true } }
+    LaunchedEffect(reminder) {
+        if (reminder) {
+            delay(60 * 60_000L)
+            due = true
+        }
+    }
     BackHandler { if (chrome.full != null) chrome.onHideCustomView() else close() }
     Column(Modifier.fillMaxSize().background(Color.Black)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp)) {
             TextButton(onClick = close) { Text("← Back") }
+            Spacer(Modifier.width(6.dp))
             FilterChip(selected = reminder, onClick = { reminder = !reminder }, label = { Text("60 min reminder") })
         }
         AndroidView({ web }, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
         Text(title, color = TextPrimary, modifier = Modifier.padding(14.dp))
         OutlinedButton(
-            onClick = { openLink(activity, "https://www.youtube.com/watch?v=$videoId") },
+            onClick = { openLink(context, "https://www.youtube.com/watch?v=$videoId") },
             modifier = Modifier.padding(horizontal = 14.dp)
         ) { Text("Fallback: Open Video Only") }
     }
