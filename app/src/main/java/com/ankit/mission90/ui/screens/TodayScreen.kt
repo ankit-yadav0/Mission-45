@@ -72,6 +72,12 @@ fun TodayScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Day Switcher & Progress
+        item { com.ankit.mission90.ui.components.PyqCard() }
+        item { com.ankit.mission90.ui.components.PlanEditCard(state) }
+        item { com.ankit.mission90.ui.components.FlashcardsCard() }
+        item { com.ankit.mission90.ui.components.StudyHoursCard(state.timerSecondsLeft) }
+        item { com.ankit.mission90.ui.components.NotesHubCard() }
+        item { com.ankit.mission90.ui.components.NightCheckInCard(state, vm) }
         item {
             SectionCard {
                 Row(

@@ -14,6 +14,9 @@ import com.ankit.mission90.model.AppUiState
 import com.ankit.mission90.model.MistakeEntry
 import com.ankit.mission90.model.MockEntry
 import java.util.Calendar
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +34,28 @@ class MissionViewModel(application: Application) : AndroidViewModel(application)
     private var studyTimerJob: Job? = null
     private var restTimerJob: Job? = null
     private var sosTimerJob: Job? = null
+
+    init {
+        application.getSharedPreferences("mission90_extras", Context.MODE_PRIVATE).all.forEach { (k, v) ->
+            if (k.startsWith("plan_") && v is String) MissionRepository.overrides[k] = v
+        }
+    }
+
+    var groundText by mutableStateOf("Ready")
+        private set
+    private var groundJob: Job? = null
+
+    fun startGround(seconds: Int) {
+        groundJob?.cancel()
+        groundJob = viewModelScope.launch {
+            for (i in 3 downTo 1) { groundText = "$i"; beep(200); delay(1000L) }
+            beep(600)
+            for (s in seconds downTo 1) { groundText = "GO • ${s}s"; if (s <= 3) beep(150); delay(1000L) }
+            groundText = "Done!"; beep(900); vibrate(300L)
+        }
+    }
+
+    fun stopGround() { groundJob?.cancel(); groundText = "Ready" }
 
     fun vibrate(ms: Long = 20L) {
         try {
@@ -56,6 +81,12 @@ class MissionViewModel(application: Application) : AndroidViewModel(application)
         } catch (_: Exception) {
         }
     }
+
+    private val tone by lazy {
+        try { android.media.ToneGenerator(android.media.AudioManager.STREAM_ALARM, 100) } catch (_: Exception) { null }
+    }
+
+    private fun beep(ms: Int) { tone?.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, ms) }
 
     fun selectDay(dayNumber: Int) {
         val safeDay = dayNumber.coerceIn(1, MissionRepository.days.size)
@@ -107,6 +138,9 @@ class MissionViewModel(application: Application) : AndroidViewModel(application)
         studyTimerJob = viewModelScope.launch {
             while (_uiState.value.timerSecondsLeft > 0) {
                 delay(1000L)
+                val p = getApplication<Application>().getSharedPreferences("mission90_extras", Context.MODE_PRIVATE)
+                val k = "study_" + todayDateKey()
+                p.edit().putInt(k, p.getInt(k, 0) + 1).apply()
                 _uiState.update { st ->
                     val next = (st.timerSecondsLeft - 1).coerceAtLeast(0)
                     st.copy(timerSecondsLeft = next)
@@ -184,9 +218,11 @@ class MissionViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(restSecondsLeft = seconds, restRunning = true) }
         restTimerJob = viewModelScope.launch {
             while (_uiState.value.restSecondsLeft > 0) {
+                if (_uiState.value.restSecondsLeft <= 3) beep(150)
                 delay(1000L)
                 _uiState.update { it.copy(restSecondsLeft = (it.restSecondsLeft - 1).coerceAtLeast(0)) }
             }
+            beep(800)
             vibrate(250L)
             _uiState.update { it.copy(restRunning = false) }
         }
@@ -299,6 +335,9 @@ class MissionViewModel(application: Application) : AndroidViewModel(application)
         restTimerJob?.cancel()
         sosTimerJob?.cancel()
         storage.clear()
+        MissionRepository.overrides.clear()
+        stopGround()
+        getApplication<Application>().getSharedPreferences("mission90_extras", Context.MODE_PRIVATE).edit().clear().apply()
         _uiState.value = AppUiState()
     }
 

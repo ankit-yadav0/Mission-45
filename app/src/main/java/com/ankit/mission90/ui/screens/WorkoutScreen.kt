@@ -83,6 +83,8 @@ fun WorkoutScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Split selector + Native 3D Form Studio
+        item { com.ankit.mission90.ui.components.GroundTimerCard(vm) }
+        item { com.ankit.mission90.ui.components.ProgressCard(vm) }
         item {
             SectionCard {
                 CardHeader(

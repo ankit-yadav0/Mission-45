@@ -9,7 +9,23 @@ import com.ankit.mission90.model.WorkoutExercise
 
 object MissionRepository {
 
-    val days: List<DayPlan> = listOf(
+    val overrides = androidx.compose.runtime.mutableStateMapOf<String, String>()
+
+    val days: List<DayPlan>
+        get() = baseDays.map { d ->
+            fun o(k: String, base: String) = overrides["plan_${d.dayNumber}_$k"] ?: base
+            d.copy(mathsNonCalc = o("nc", d.mathsNonCalc), mathsCalc = o("c", d.mathsCalc), physics = o("phy", d.physics), chemistry = o("chem", d.chemistry), other = o("oth", d.other))
+        }
+
+    fun daysUntil(year: Int, month: Int, date: Int): Int {
+        val now = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 12) }
+        val target = (now.clone() as java.util.Calendar).apply { set(year, month, date) }
+        return Math.round((target.timeInMillis - now.timeInMillis) / 86_400_000.0).toInt()
+    }
+
+    fun todayDayNumber(): Int = (1 - daysUntil(2026, java.util.Calendar.DECEMBER, 31)).coerceIn(1, baseDays.size)
+
+    private val baseDays: List<DayPlan> = listOf(
         DayPlan(1, "31 Dec", 1, "Relations & Functions (Revise + NCERT)", "Continuity (Basics + Ex 5.1)", "Semiconductors (Revise + PYQs)", "Solutions Part 1 (Raoult, Henry Law)", "Practical files complete"),
         DayPlan(2, "1 Jan", 1, "Relations & Functions (PYQs)", "Differentiability, Chain, Implicit & ITF", "Atoms (Revise + PYQs)", "Solutions Part 2 (Colligative + Num)", "Practical files complete"),
         DayPlan(3, "2 Jan", 1, "Inverse Trig Functions (NCERT + PYQs)", "Log, Parametric & 2nd Order Derivatives", "Nuclei (Binding Energy + PYQs)", "Electrochemistry Part 1 (Nernst + Num)", "Physics Practical Viva"),

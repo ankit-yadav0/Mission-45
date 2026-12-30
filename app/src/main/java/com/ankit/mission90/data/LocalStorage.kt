@@ -115,6 +115,19 @@ class LocalStorage(context: Context) {
         }
     }
 
+    // Launcher settings
+    fun getList(key: String): List<String>? = prefs.getString(key, null)?.split(",")?.filter { it.isNotBlank() }
+
+    fun putList(key: String, values: List<String>) {
+        prefs.edit().putString(key, values.joinToString(",")).apply()
+    }
+
+    var youtubeKey: String
+        get() = prefs.getString("yt_key", "") ?: ""
+        set(value) {
+            prefs.edit().putString("yt_key", value.trim()).apply()
+        }
+
     private fun readStringSet(arr: JSONArray?): Set<String> {
         if (arr == null) return emptySet()
         val set = mutableSetOf<String>()

@@ -94,6 +94,7 @@ fun SosResetDialog(
                 }
             }
 
+            UrgeTags()
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = "Guilt mat lo — bas agle 60 second is loop ko break karo. Phone neeche rakh kar saans par dhyan do:",
@@ -182,6 +183,7 @@ fun SettingsBackupDialog(
                 .clip(RoundedCornerShape(16.dp))
                 .background(CardBg)
                 .border(1.dp, BorderColor, RoundedCornerShape(16.dp))
+                .verticalScroll(rememberScrollState())
                 .padding(16.dp)
         ) {
             Row(
@@ -200,6 +202,16 @@ fun SettingsBackupDialog(
                 text = "Saara progress phone me 100% offline auto-save hota hai. Hafte me ek baar JSON backup save kar lo:",
                 color = TextMuted,
                 fontSize = 12.sp
+            )
+
+            val store = remember { com.ankit.mission90.data.LocalStorage(context) }
+            var apiKey by remember { mutableStateOf(store.youtubeKey) }
+            OutlinedTextField(
+                value = apiKey,
+                onValueChange = { apiKey = it; store.youtubeKey = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("YouTube Data API v3 key (optional)") },
+                singleLine = true
             )
 
             Spacer(modifier = Modifier.height(10.dp))

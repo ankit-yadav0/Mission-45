@@ -1,6 +1,11 @@
 package com.ankit.mission90
 
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import com.ankit.mission90.launcher.LauncherHome
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -74,6 +79,26 @@ import com.ankit.mission90.ui.theme.TextPrimary
 import com.ankit.mission90.viewmodel.MissionViewModel
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        var homeSignal by mutableIntStateOf(0)
+        var resumeTick by mutableIntStateOf(0)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) homeSignal++
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumeTick++
+    }
+
+    override fun onStop() {
+        super.onStop()
+        com.ankit.mission90.widget.CountdownWidget.refresh(this)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -102,6 +127,19 @@ fun Mission90Root(
     var showSettings by remember { mutableStateOf(false) }
     var lastBackMs by remember { mutableLongStateOf(0L) }
 
+    var showHome by remember { mutableStateOf(true) }
+    LaunchedEffect(MainActivity.homeSignal) {
+        if (MainActivity.homeSignal > 0) {
+            if (showSos) vm.stopSosBreathing()
+            showSos = false
+            showSettings = false
+            showHome = true
+        }
+    }
+    fun isDefaultHome() = context.packageManager.resolveActivity(
+        Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY
+    )?.activityInfo?.packageName == context.packageName
+
     BackHandler(enabled = true) {
         when {
             showSos -> {
@@ -109,7 +147,9 @@ fun Mission90Root(
                 showSos = false
             }
             showSettings -> showSettings = false
-            currentTab != AppTab.TODAY -> currentTab = AppTab.TODAY
+            !showHome && currentTab != AppTab.TODAY -> currentTab = AppTab.TODAY
+            !showHome -> showHome = true
+            isDefaultHome() -> Unit
             else -> {
                 val now = System.currentTimeMillis()
                 if (now - lastBackMs < 2000L) {
@@ -122,7 +162,14 @@ fun Mission90Root(
         }
     }
 
-    Scaffold(
+    if (showHome) LauncherHome(
+        state = state,
+        vm = vm,
+        onOpenTab = { currentTab = it; showHome = false },
+        onSos = { showSos = true },
+        onSettings = { showSettings = true }
+    )
+    else Scaffold(
         containerColor = BgDark,
         topBar = {
             TopAppBar(
@@ -228,6 +275,10 @@ fun Mission90Root(
                 AppTab.MOCKS -> MocksScreen(state = state, vm = vm)
             }
         }
+    }
+
+    if (state.timerRunning) {
+        com.ankit.mission90.ui.components.ZenClock(state = state, vm = vm)
     }
 
     if (showSos) {
